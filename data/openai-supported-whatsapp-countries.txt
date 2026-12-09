@@ -1,6 +1,6 @@
 # OpenAI WhatsApp Phone Verification - Supported Countries
-# Source: https://help.openai.com/en/articles/8983038-which-countries-do-you-support-for-whatsapp-phone-verification
-# Synced at: 2026-10-13T10:41:32.892Z
+# Source: https://help.openai.com/en/articles/8983040-what-does-phone-verification-look-like
+# Synced at: 2026-12-09T08:24:43.394Z
 # One ISO2 code per line.
 AE
 EG

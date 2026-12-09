@@ -1,15 +1,17 @@
 # OpenAI API - Supported Countries and Territories
-# Source: https://help.openai.com/en/articles/5347006-openai-api-supported-countries-and-territories
-# Synced at: 2026-10-13T10:41:32.892Z
+# Source: https://help.openai.com/en/articles/7947663-chatgpt-and-openai-api-supported-countries-and-territories
+# Synced at: 2026-12-09T08:24:43.394Z
 # One ISO2 code per line.
 AL
 DZ
 AF
+AX
 AD
 AO
 AG
 AR
 AM
+AW
 AU
 AT
 AZ
@@ -19,6 +21,7 @@ BD
 BB
 BE
 BZ
+BM
 BJ
 BT
 BO
@@ -33,6 +36,7 @@ CV
 KH
 CM
 CA
+KY
 CF
 TD
 CL
@@ -57,9 +61,13 @@ ER
 EE
 SZ
 ET
+FO
 FJ
 FI
 FR
+GF
+PF
+TF
 GA
 GM
 GE
@@ -67,7 +75,9 @@ DE
 GH
 GR
 GD
+GL
 GT
+GP
 GN
 GW
 GY
@@ -106,8 +116,10 @@ MV
 ML
 MT
 MH
+MQ
 MR
 MU
+YT
 MX
 FM
 MD
@@ -121,6 +133,7 @@ NA
 NR
 NP
 NL
+NC
 NZ
 NI
 NE
@@ -139,10 +152,15 @@ PH
 PL
 PT
 QA
+RE
 RO
 RW
+BL
+SH
 KN
 LC
+MF
+PM
 VC
 WS
 SM
@@ -166,6 +184,7 @@ SR
 SE
 CH
 SD
+SJ
 TW
 TJ
 TZ
@@ -187,6 +206,7 @@ UY
 UZ
 VU
 VN
+WF
 YE
 ZM
 ZW
