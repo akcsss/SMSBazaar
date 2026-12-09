@@ -81,8 +81,8 @@ OPENAI_COUNTRY_SYNC_PAGE_TIMEOUT_MS=120000
 OPENAI_COUNTRY_SYNC_BROWSER_HOME=./data/chrome-home
 OPENAI_COUNTRY_SYNC_REMOTE_API_URL=https://raw.githubusercontent.com/FoundZiGu/SMSBazaar/main/data/openai-supported-api-countries.txt
 OPENAI_COUNTRY_SYNC_REMOTE_WHATSAPP_URL=https://raw.githubusercontent.com/FoundZiGu/SMSBazaar/main/data/openai-supported-whatsapp-countries.txt
-OPENAI_COUNTRY_SYNC_PROXY_API_URL=https://r.jina.ai/http://help.openai.com/en/articles/5347006-openai-api-supported-countries-and-territories
-OPENAI_COUNTRY_SYNC_PROXY_WHATSAPP_URL=https://r.jina.ai/http://help.openai.com/en/articles/8983038-which-countries-do-you-support-for-whatsapp-phone-verification
+OPENAI_COUNTRY_SYNC_PROXY_API_URL=https://r.jina.ai/http://help.openai.com/en/articles/7947663-chatgpt-and-openai-api-supported-countries-and-territories
+OPENAI_COUNTRY_SYNC_PROXY_WHATSAPP_URL=https://r.jina.ai/http://help.openai.com/en/articles/8983040-what-does-phone-verification-look-like
 PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome-stable
 ADMIN_REFRESH_TOKEN=
 EXPOSE_PROVIDER_ERRORS=false
@@ -159,8 +159,8 @@ PH 0
 
 官方来源：
 
-- API 支持国家和地区：[OpenAI API - Supported Countries and Territories](https://help.openai.com/en/articles/5347006-openai-api-supported-countries-and-territories)
-- WhatsApp 验证地区：[Which countries do you support for WhatsApp phone verification?](https://help.openai.com/en/articles/8983038-which-countries-do-you-support-for-whatsapp-phone-verification)
+- API 支持国家和地区：[ChatGPT and OpenAI API supported countries and territories](https://help.openai.com/en/articles/7947663-chatgpt-and-openai-api-supported-countries-and-territories)
+- WhatsApp 验证地区：[What does phone verification look like?](https://help.openai.com/en/articles/8983040-what-does-phone-verification-look-like)
 
 需要立即验证或强制同步时，可以运行：
 

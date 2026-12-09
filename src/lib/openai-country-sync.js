@@ -4,8 +4,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { getIso2FromName, toCountryInfo } = require('./country-normalizer');
 
-const API_COUNTRIES_URL = 'https://help.openai.com/en/articles/5347006-openai-api-supported-countries-and-territories';
-const WHATSAPP_COUNTRIES_URL = 'https://help.openai.com/en/articles/8983038-which-countries-do-you-support-for-whatsapp-phone-verification';
+const API_COUNTRIES_URL = 'https://help.openai.com/en/articles/7947663-chatgpt-and-openai-api-supported-countries-and-territories';
+const LEGACY_API_COUNTRIES_URL = 'https://help.openai.com/en/articles/5347006-openai-api-supported-countries-and-territories';
+const WHATSAPP_COUNTRIES_URL = 'https://help.openai.com/en/articles/8983040-what-does-phone-verification-look-like';
+const LEGACY_WHATSAPP_COUNTRIES_URL = 'https://help.openai.com/en/articles/8983038-which-countries-do-you-support-for-whatsapp-phone-verification';
+const API_ALLOWED_SOURCE_URLS = [API_COUNTRIES_URL, LEGACY_API_COUNTRIES_URL];
+const WHATSAPP_ALLOWED_SOURCE_URLS = [WHATSAPP_COUNTRIES_URL, LEGACY_WHATSAPP_COUNTRIES_URL];
+const API_SECTION_HEADING_PATTERN = /^#{2,3}\s+List of supported countries\b/i;
+const WHATSAPP_SECTION_HEADING_PATTERN = /^#{2,3}\s+WhatsApp verification availability\b/i;
+const IGNORED_SECTION_HEADING_PATTERN = /^#{2,3}\s+(?:Related articles|Need more help|Was this article helpful)\b/i;
 const DEFAULT_REMOTE_API_COUNTRIES_URL = 'https://raw.githubusercontent.com/FoundZiGu/SMSBazaar/main/data/openai-supported-api-countries.txt';
 const DEFAULT_REMOTE_WHATSAPP_COUNTRIES_URL = 'https://raw.githubusercontent.com/FoundZiGu/SMSBazaar/main/data/openai-supported-whatsapp-countries.txt';
 const DEFAULT_PROXY_API_COUNTRIES_URL = `https://r.jina.ai/http://${new URL(API_COUNTRIES_URL).host}${new URL(API_COUNTRIES_URL).pathname}`;
@@ -22,6 +29,10 @@ const API_COUNTRY_ALIASES = new Map([
   ['micronesia', 'FM'],
   ['moldova', 'MD'],
   ['palestine', 'PS'],
+  ['réunion', 'RE'],
+  ['reunion', 'RE'],
+  ['saint barthelemy', 'BL'],
+  ['saint barthélemy', 'BL'],
   ['sao tome and principe', 'ST'],
   ['timor-leste (east timor)', 'TL'],
   ['ukraine (with certain exceptions)', 'UA'],
@@ -80,8 +91,9 @@ function parseWhatsAppCountryEntries(entries) {
   for (const value of entries || []) {
     const entry = normalizeEntry(value);
     if (!entry) continue;
-    const match = entry.match(/^([A-Z]{2})\s*:/i);
-    const iso2 = match ? match[1].toUpperCase() : '';
+    const prefixMatch = entry.match(/^([A-Z]{2})\s*:/i);
+    const parenMatch = entry.match(/\(([A-Z]{2})\)(?:\s*\(\+\d+\))?\s*$/i);
+    const iso2 = (prefixMatch ? prefixMatch[1] : parenMatch ? parenMatch[1] : '').toUpperCase();
     if (!iso2 || toCountryInfo(iso2).iso2 !== iso2) {
       unresolved.push(entry);
       continue;
@@ -134,24 +146,94 @@ function parseIso2CountryFile(text, label, minimumCount) {
   return uniqueWhitelist;
 }
 
-function parseReaderMarkdownEntries(text, expectedSourceUrl) {
-  const sourceMatch = String(text || '').match(/^URL Source:\s*(https?:\/\/\S+)\s*$/m);
+function cleanMarkdownItem(value) {
+  return String(value || '')
+    .trim()
+    .replace(/^(?:[-*]\s+)+/, '')
+    .replace(/\*\*/g, '')
+    .trim();
+}
+
+function isPlainCountryLine(line) {
+  if (!line) return false;
+  if (/^!\[/.test(line)) return false;
+  if (/\[[^\]]+\]\([^)]+\)/.test(line)) return false;
+  if (/^\d+\.\s+/.test(line)) return false;
+  if (/[:.]$/.test(line)) return false;
+  return true;
+}
+
+function parseReaderMarkdownEntries(text, expectedSourceUrls, options = {}) {
+  const rawText = String(text || '');
+  const sourceMatch = rawText.match(/^URL Source:\s*(https?:\/\/\S+)\s*$/m);
   if (!sourceMatch) throw new Error('Reader response is missing its official source URL');
+
+  const allowedUrls = (Array.isArray(expectedSourceUrls) ? expectedSourceUrls : [expectedSourceUrls])
+    .map((url) => new URL(url));
   const actualSource = new URL(sourceMatch[1]);
-  const expectedSource = new URL(expectedSourceUrl);
-  if (actualSource.hostname !== expectedSource.hostname || actualSource.pathname !== expectedSource.pathname) {
+  const sourceMatches = allowedUrls.some((expected) => (
+    actualSource.hostname === expected.hostname && actualSource.pathname === expected.pathname
+  ));
+  if (!sourceMatches) {
     throw new Error(`Reader response source mismatch: ${actualSource.href}`);
   }
 
+  const finalUrlMatch = rawText.match(/^Final URL:\s*(https?:\/\/\S+)\s*$/m);
+  if (finalUrlMatch) {
+    const finalUrl = new URL(finalUrlMatch[1]);
+    const hostMatches = allowedUrls.some((expected) => finalUrl.hostname === expected.hostname);
+    if (!hostMatches) {
+      throw new Error(`Reader response final URL mismatch: ${finalUrl.href}`);
+    }
+  }
+
+  const contentMarkerMatch = rawText.match(/^Markdown Content:\s*$/m);
+  const body = contentMarkerMatch
+    ? rawText.slice(contentMarkerMatch.index + contentMarkerMatch[0].length)
+    : rawText;
+  const lines = body.split(/\r?\n/);
+
+  const { sectionHeadingPattern } = options;
+  if (sectionHeadingPattern) {
+    const startIndex = lines.findIndex((value) => sectionHeadingPattern.test(value.trim()));
+    if (startIndex !== -1) {
+      const sectionLines = [];
+      for (let index = startIndex + 1; index < lines.length; index += 1) {
+        const line = lines[index].trim();
+        if (/^#{1,3}\s+/.test(line)) break;
+        sectionLines.push(line);
+      }
+
+      const bulletEntries = [];
+      for (const line of sectionLines) {
+        if (/^[-*]\s+/.test(line)) {
+          const cleaned = cleanMarkdownItem(line);
+          if (cleaned) bulletEntries.push(cleaned);
+        }
+      }
+      if (bulletEntries.length) return bulletEntries;
+
+      return sectionLines
+        .filter(isPlainCountryLine)
+        .map((line) => line.replace(/\*\*/g, '').trim())
+        .filter(Boolean);
+    }
+  }
+
   const entries = [];
-  for (const value of String(text || '').split(/\r?\n/)) {
+  let inIgnoredSection = false;
+  for (const value of lines) {
     const line = value.trim();
-    const bulletMatch = line.match(/^\*\s+(.+)$/);
-    if (bulletMatch) {
-      entries.push(bulletMatch[1].replace(/\*\*/g, '').trim());
+    if (/^#{1,3}\s+/.test(line)) {
+      if (entries.length) break;
+      inIgnoredSection = IGNORED_SECTION_HEADING_PATTERN.test(line);
       continue;
     }
-    if (entries.length && /^##\s+/.test(line)) break;
+    if (inIgnoredSection) continue;
+    if (/^[-*]\s+/.test(line)) {
+      const cleaned = cleanMarkdownItem(line);
+      if (cleaned) entries.push(cleaned);
+    }
   }
   return entries;
 }
@@ -235,12 +317,47 @@ function createOpenAiCountrySync({
     return !Number.isFinite(lastAttemptMs) || now - lastAttemptMs >= retryIntervalMs;
   }
 
-  async function readArticleEntries(page, url) {
+  async function readArticleEntries(page, url, headingPatternSource = '') {
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: pageTimeoutMs });
-    await page.waitForSelector('article .article-content li', { timeout: pageTimeoutMs });
-    return page.$$eval('article .article-content li', (items) => items
-      .map((item) => String(item.textContent || '').trim())
-      .filter(Boolean));
+    await page.waitForSelector('article .article-content, article h2, main h2', { timeout: pageTimeoutMs });
+    return page.evaluate((patternSource) => {
+      const root = document.querySelector('article .article-content')
+        || document.querySelector('article')
+        || document.querySelector('main')
+        || document.body;
+
+      if (patternSource) {
+        const headingRegex = new RegExp(patternSource, 'i');
+        const heading = Array.from(root.querySelectorAll('h1, h2, h3'))
+          .find((node) => headingRegex.test(String(node.textContent || '').trim()));
+        if (heading) {
+          const listItems = [];
+          const textLines = [];
+          for (let el = heading.nextElementSibling; el; el = el.nextElementSibling) {
+            if (/^H[1-3]$/.test(el.tagName)) break;
+            const lis = Array.from(el.querySelectorAll('li'));
+            if (lis.length) {
+              for (const li of lis) {
+                const value = String(li.textContent || '').trim();
+                if (value) listItems.push(value);
+              }
+            } else {
+              const lines = String(el.innerText || el.textContent || '')
+                .split(/\r?\n/)
+                .map((line) => line.trim())
+                .filter((line) => line && !/[:.]$/.test(line));
+              textLines.push(...lines);
+            }
+          }
+          if (listItems.length) return listItems;
+          if (textLines.length) return textLines;
+        }
+      }
+
+      return Array.from(root.querySelectorAll('li'))
+        .map((item) => String(item.textContent || '').trim())
+        .filter(Boolean);
+    }, headingPatternSource);
   }
 
   async function runSync(force = false) {
@@ -279,8 +396,12 @@ function createOpenAiCountrySync({
           ]);
           if (!apiResponse.ok) throw new Error(`Reader API country list returned HTTP ${apiResponse.status}`);
           if (!whatsappResponse.ok) throw new Error(`Reader WhatsApp country list returned HTTP ${whatsappResponse.status}`);
-          const apiEntries = parseReaderMarkdownEntries(await apiResponse.text(), API_COUNTRIES_URL);
-          const whatsappEntries = parseReaderMarkdownEntries(await whatsappResponse.text(), WHATSAPP_COUNTRIES_URL);
+          const apiEntries = parseReaderMarkdownEntries(await apiResponse.text(), API_ALLOWED_SOURCE_URLS, {
+            sectionHeadingPattern: API_SECTION_HEADING_PATTERN,
+          });
+          const whatsappEntries = parseReaderMarkdownEntries(await whatsappResponse.text(), WHATSAPP_ALLOWED_SOURCE_URLS, {
+            sectionHeadingPattern: WHATSAPP_SECTION_HEADING_PATTERN,
+          });
           apiWhitelist = parseApiCountryEntries(apiEntries);
           whatsappWhitelist = parseWhatsAppCountryEntries(whatsappEntries);
         } else {
@@ -328,8 +449,8 @@ function createOpenAiCountrySync({
             action.catch(() => {});
           });
 
-          const apiEntries = await readArticleEntries(page, API_COUNTRIES_URL);
-          const whatsappEntries = await readArticleEntries(page, WHATSAPP_COUNTRIES_URL);
+          const apiEntries = await readArticleEntries(page, API_COUNTRIES_URL, '^List of supported countries\\b');
+          const whatsappEntries = await readArticleEntries(page, WHATSAPP_COUNTRIES_URL, '^WhatsApp verification availability\\b');
           apiWhitelist = parseApiCountryEntries(apiEntries);
           whatsappWhitelist = parseWhatsAppCountryEntries(whatsappEntries);
         }
